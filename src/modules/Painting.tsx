@@ -6,7 +6,7 @@ import { notify } from "../lib/toast";
 import { play } from "../lib/sound";
 import { logActivity } from "../lib/activity";
 
-interface Layer { id: string; name: string; visible: boolean; opacity: number }
+interface Layer { id: string; name: string; visible: boolean; opacity: number; blend?: GlobalCompositeOperation }
 type BrushShape = "round" | "square" | "flat" | "spray" | "grain" | "star" | "leaf" | "pixel" | "glow" | "hatch";
 type Tool = "brush" | "eraser" | "picker" | "line" | "rectangle" | "ellipse";
 interface BrushPreset {
@@ -100,8 +100,15 @@ export default function Painting() {
 
   const activeCanvas = () => canvases.current.get(active) ?? null;
 
-  function selectBrush(b: (typeof BRUSHES)[number]) {
-    setBrush(b.id); setHardness(b.hardness); setFlow(b.flow); setSize(b.size); setTool("brush");
+  function selectBrush(b: BrushPreset) {
+    setBrush(b.id);
+    setHardness(b.hardness);
+    setFlow(b.flow);
+    setSize(b.size);
+    setSpacing(b.spacing);
+    setScatter(b.scatter);
+    setAngle(b.angle);
+    setTool("brush");
   }
 
   function stamp(sz: number): HTMLCanvasElement {
@@ -362,7 +369,7 @@ export default function Painting() {
 
   function addLayer() {
     const id = uid();
-    setLayers((l) => [...l, { id, name: `Layer ${l.length}`, visible: true, opacity: 1 }]);
+    setLayers((l) => [...l, { id, name: `Layer ${l.length}`, visible: true, opacity: 1, blend: "source-over" }]);
     setActive(id);
   }
   function delLayer(id: string) {
@@ -420,7 +427,7 @@ export default function Painting() {
       if (image.src.startsWith("blob:")) URL.revokeObjectURL(image.src);
       const id = uid();
       pending.current.set(id, temp.toDataURL("image/png"));
-      setLayers((ls) => [...ls, { id, name: file.name.replace(/\\.[^.]+$/, "") || "Imported image", visible: true, opacity: 1 }]);
+      setLayers((ls) => [...ls, { id, name: file.name.replace(/\.[^.]+$/, "") || "Imported image", visible: true, opacity: 1, blend: "source-over" }]);
       setActive(id);
       play("import");
       notify("success", "Image added as a new layer", `${w}×${h} px — original document size preserved.`);
@@ -444,12 +451,28 @@ export default function Painting() {
   }
   async function openProject(f: File) {
     try {
-      const d = JSON.parse(await f.text());
+      if (f.size > 120 * 1024 * 1024) throw new Error("Project is larger than the 120 MB safety limit.");
+      const d = JSON.parse(await f.text()) as { v?: number; doc?: { w?: number; h?: number }; layers?: (Layer & { png?: string })[] };
+      const w = Number(d.doc?.w), h = Number(d.doc?.h);
+      if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > 4096 || h > 4096) throw new Error("Invalid canvas dimensions.");
+      if (!Array.isArray(d.layers) || d.layers.length < 1 || d.layers.length > 24) throw new Error("Project must contain 1–24 layers.");
+      const seen = new Set<string>();
+      const ls: Layer[] = d.layers.map((l) => {
+        if (!l || typeof l.id !== "string" || !l.id || seen.has(l.id)) throw new Error("Invalid or duplicate layer ID.");
+        seen.add(l.id);
+        if (typeof l.png !== "string" || !l.png.startsWith("data:image/png;base64,")) throw new Error(`Layer "${l.name ?? "?"}" has invalid image data.`);
+        if (typeof l.name !== "string" || l.name.length > 80) throw new Error("Invalid layer name.");
+        const opacity = Number(l.opacity);
+        if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw new Error("Invalid layer opacity.");
+        pending.current.set(l.id, l.png);
+        return { id: l.id, name: l.name, visible: l.visible !== false, opacity, blend: l.blend ?? "source-over" };
+      });
+      pending.current.clear();
+      for (const l of d.layers) pending.current.set(l.id, l.png!);
       canvases.current.clear(); undoStack.current = []; redoStack.current = [];
-      const ls: Layer[] = d.layers.map((l: Layer & { png: string }) => { pending.current.set(l.id, l.png); return { id: l.id, name: l.name, visible: l.visible, opacity: l.opacity }; });
-      setDoc(d.doc); setLayers(ls); setActive(ls[ls.length - 1].id);
-      play("import");
-    } catch { notify("error", "Not a valid .lwpaint file"); }
+      setDoc({ w, h }); setLayers(ls); setActive(ls[ls.length - 1].id);
+      play("import"); notify("success", "Painting project opened", `${w}×${h} px · ${ls.length} layers`);
+    } catch (e) { notify("error", "Could not open painting project", (e as Error).message); }
   }
 
   return (
@@ -517,7 +540,7 @@ export default function Painting() {
                 <canvas
                   key={l.id} ref={(el) => setRef(l.id, el)} width={doc.w} height={doc.h}
                   className="pointer-events-none absolute inset-0 h-full w-full"
-                  style={{ opacity: l.opacity, display: l.visible ? "block" : "none" }}
+                  style={{ opacity: l.opacity, display: l.visible ? "block" : "none", mixBlendMode: (l.blend === "source-over" || !l.blend ? "normal" : l.blend) as React.CSSProperties["mixBlendMode"] }}
                 />
               ))}
             </div>
@@ -545,6 +568,15 @@ export default function Painting() {
             {layers.find((l) => l.id === active) && (
               <>
                 <Slider label="Layer opacity" min={0} max={1} step={0.05} value={layers.find((l) => l.id === active)!.opacity} onChange={(v) => patch(active, { opacity: v })} />
+                <label className="block"><span className="lw-label">Blend mode</span>
+                  <select className="lw-input mt-1" value={layers.find((l) => l.id === active)!.blend ?? "source-over"} onChange={(e) => patch(active, { blend: e.target.value as GlobalCompositeOperation })}>
+                    <option value="source-over">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option>
+                    <option value="overlay">Overlay</option><option value="darken">Darken</option><option value="lighten">Lighten</option>
+                    <option value="color-dodge">Color Dodge</option><option value="color-burn">Color Burn</option>
+                    <option value="soft-light">Soft Light</option><option value="hard-light">Hard Light</option>
+                    <option value="difference">Difference</option><option value="exclusion">Exclusion</option>
+                  </select>
+                </label>
                 <div className="flex gap-1.5">
                   <Btn sm onClick={() => move(active, 1)} title="Move up"><ArrowUp size={13} /></Btn>
                   <Btn sm onClick={() => move(active, -1)} title="Move down"><ArrowDown size={13} /></Btn>
