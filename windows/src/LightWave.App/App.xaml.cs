@@ -24,7 +24,9 @@ public partial class App : Application
             int code;
             try
             {
-                var (results, paths) = SelfTest.RunAsync(opts).GetAwaiter().GetResult();
+                // Run outside WPF's UI SynchronizationContext. Blocking OnStartup while an async
+                // self-test captures the UI context can deadlock until the verifier times out.
+                var (results, paths) = Task.Run(() => SelfTest.RunAsync(opts)).GetAwaiter().GetResult();
                 var report = opts.ReportFile ?? Path.Combine(paths?.Logs ?? Path.GetTempPath(), "selftest.json");
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(report))!);
                 File.WriteAllText(report, SelfTest.ToJson(results));
