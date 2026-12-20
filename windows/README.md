@@ -1,6 +1,6 @@
 # LightWave Studio — Windows Portable Edition
 
-**Download ZIP → extract → open `LightWaveStudio.exe`.** No installer, no administrator rights, no .NET to install.
+**Download ZIP → extract → open `LightWaveStudio.exe`.** No installer, no administrator rights, no .NET SDK to install. The desktop shell uses the Microsoft Edge WebView2 Runtime (normally already present on Windows 11).
 
 > **Status: Phase 1 (portable foundation).** Read [Honest status](#honest-status) before relying on anything here.
 
@@ -9,11 +9,11 @@
 | Area | State |
 |---|---|
 | `LightWave.Core` (paths, settings, SQLite, hashing, logging, native loader, FFmpeg locator, plugin host, self-test) | ✅ compiles; 20 xUnit tests pass (run on Linux during development) |
-| `LightWave.App` (WPF welcome/login window, self-test mode) | ✅ compiles incl. XAML; ✅ publishes self-contained `win-x64` (252 files, ≈136 MB unpacked, R2R off in dev check) · ❌ **never launched** – visuals unverified |
+| `LightWave.App` (WPF host embedding the bundled React workspace through WebView2, self-test mode) | ✅ compiles incl. XAML; ✅ publishes self-contained `win-x64` (252 files, ≈136 MB unpacked, R2R off in dev check) · ❌ **never launched** – visuals unverified |
 | `native/ImageEngine` (C++) | ✅ compiles with g++ and gives correct results · ❌ not yet built with MSVC |
 | `tools/Verify-Portable.ps1` | ✅ parses; structure checks exercised against a real publish · ❌ launch/read-only/offline stages never run on Windows |
 | `.github/workflows/windows-portable.yml` | ❌ never executed |
-| Photo / Video / Painting studios, 20 modules, SkiaSharp, OpenCV, ONNX | ⏳ later phases. The working versions of most tools live in the **web edition** (`/src`, run `npm run dev`) and are the functional reference for the port. |
+| Photo / Video / Painting studios, 20 modules, SkiaSharp, OpenCV, ONNX | ⏳ the bundled React workspace provides the current UI/tools; native WPF/C++ processing integrations remain in later phases. |
 | Code signing | ⏳ not signed → Windows SmartScreen will warn |
 
 Nothing is stubbed to look finished: `VideoEngine.dll` / `GraphicsEngine.dll` don't exist yet, so the verifier doesn't require them.
@@ -35,7 +35,7 @@ LightWaveStudio/
 
 **Single-file publish was evaluated and rejected**: it would extract native DLLs to a temp directory at start-up, which conflicts with “everything stays in the extracted folder” and slows cold start. A multi-file folder with ReadyToRun is used instead. Expect ≈ 130–150 MB unpacked (+ FFmpeg ≈ 100 MB); the 200–500 MB target will be approached as SkiaSharp/OpenCV/ONNX modules arrive.
 
-## Portable data model
+## WebView2 runtime\n\nThe portable ZIP includes the app's web workspace, but not the Microsoft Edge WebView2 Runtime itself. Windows 11 devices usually already have it. If it is missing, install the official WebView2 Runtime once; the app will show a clear startup error and will not delete local data.\n\n## Portable data model
 
 * Everything is resolved from `AppContext.BaseDirectory` — no absolute paths.
 * App folder writable → data lives beside the exe (portable mode).
