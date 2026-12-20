@@ -9,6 +9,10 @@ on:
     paths: ["windows/**", ".github/workflows/windows-portable.yml"]
   workflow_dispatch:
 
+concurrency:
+  group: windows-portable-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
