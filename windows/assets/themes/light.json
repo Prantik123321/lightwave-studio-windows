@@ -1,0 +1,12 @@
+{
+  "id": "light",
+  "name": "Modern Light",
+  "background": [
+    "#e9ecf4",
+    "#f6f7fb"
+  ],
+  "panelRgb": "255,255,255",
+  "textRgb": "22,26,38",
+  "glassDefault": false,
+  "accent": "#5eead4"
+}

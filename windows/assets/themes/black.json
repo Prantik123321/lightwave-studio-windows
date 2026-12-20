@@ -1,0 +1,12 @@
+{
+  "id": "black",
+  "name": "Pure Black",
+  "background": [
+    "#000000",
+    "#000000"
+  ],
+  "panelRgb": "14,14,14",
+  "textRgb": "240,240,240",
+  "glassDefault": false,
+  "accent": "#5eead4"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "modern",
+  "name": "Modern",
+  "background": [
+    "#0f1115",
+    "#14171d"
+  ],
+  "panelRgb": "24,27,34",
+  "textRgb": "236,239,244",
+  "glassDefault": false,
+  "accent": "#5eead4"
+}

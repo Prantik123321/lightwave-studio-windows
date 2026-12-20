@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>LightWaveStudio</AssemblyName>
+    <RootNamespace>LightWave.Studio</RootNamespace>
+    <ApplicationIcon>..\..\assets\branding\LightWaveStudio.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+
+    <!-- Portable distribution: self-contained, win-x64, multi-file folder (NOT single-file).
+         Single-file would force native DLLs to be extracted to a temp folder at start-up and breaks the
+         "everything stays inside the extracted folder" guarantee. ReadyToRun keeps start-up fast. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!-- Output of windows/native/build.ps1 (ImageEngine.dll ...) -->
+    <NativeBinDir>$(MSBuildThisFileDirectory)..\..\native\bin\</NativeBinDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LightWave.Core\LightWave.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- All assets travel with the exe in <app>\assets\... (resolved relative to the app directory at run time) -->
+    <Content Include="..\..\assets\**\*.*" Link="assets\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Native C++ engines -> <app>\native\ -->
+    <None Include="$(NativeBinDir)*.dll" Link="native\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\packaging\README.txt" Link="README.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

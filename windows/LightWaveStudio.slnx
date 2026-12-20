@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LightWave.Core/LightWave.Core.csproj" />
+    <Project Path="src/LightWave.App/LightWave.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LightWave.Tests/LightWave.Tests.csproj" />
+  </Folder>
+</Solution>

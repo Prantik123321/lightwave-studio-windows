@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Platform-neutral core: portable paths, settings, SQLite, security, native interop, plugins.
+       Targets plain net10.0 so unit tests can run anywhere. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LightWave.Core</RootNamespace>
+    <AssemblyName>LightWave.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Brings SQLitePCLRaw.bundle_e_sqlite3: native e_sqlite3.dll is published under runtimes/win-x64/native/ -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+
+</Project>

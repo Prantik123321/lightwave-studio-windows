@@ -1,0 +1,12 @@
+{
+  "id": "glass",
+  "name": "Glassmorphism",
+  "background": [
+    "#0a0e22",
+    "#1d1245"
+  ],
+  "panelRgb": "22,28,58",
+  "textRgb": "238,241,255",
+  "glassDefault": true,
+  "accent": "#5eead4"
+}

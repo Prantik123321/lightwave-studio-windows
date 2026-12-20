@@ -1,0 +1,12 @@
+{
+  "id": "midnight",
+  "name": "Midnight Glass",
+  "background": [
+    "#030615",
+    "#08224a"
+  ],
+  "panelRgb": "10,20,46",
+  "textRgb": "226,238,255",
+  "glassDefault": true,
+  "accent": "#5eead4"
+}

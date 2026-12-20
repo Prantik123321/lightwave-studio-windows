@@ -1,0 +1,12 @@
+{
+  "id": "studio",
+  "name": "Dark Studio",
+  "background": [
+    "#18181a",
+    "#202023"
+  ],
+  "panelRgb": "38,38,42",
+  "textRgb": "230,230,234",
+  "glassDefault": false,
+  "accent": "#5eead4"
+}

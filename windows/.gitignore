@@ -1,0 +1,5 @@
+bin/
+obj/
+native/bin/
+native/build/
+*.user
