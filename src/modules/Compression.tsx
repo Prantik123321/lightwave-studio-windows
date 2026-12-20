@@ -44,7 +44,7 @@ export default function Compression() {
         setBusy(false);
         if (err) { notify("error", "Compression failed", err.message); return; }
         const total = files.reduce((a, f) => a + f.size, 0);
-        const fileName = (zipName.trim() || "lightwave-archive").replace(/\.zip$/i, "").replace(/[<>:"/\\|?*\\u0000-\\u001F]/g, "-").trim() + ".zip";
+        const fileName = (zipName.trim() || "lightwave-archive").replace(/\.zip$/i, "").replace(/[<>:"/\\|?*]/g, "-").trim() + ".zip";
         downloadBlob(new Blob([out as BlobPart], { type: "application/zip" }), fileName);
         play("export");
         notify("success", "ZIP created", `${files.length} files · ${formatBytes(total)} → ${formatBytes(out.length)} · ${formatBytes(Math.max(0, total - out.length))} saved`);
