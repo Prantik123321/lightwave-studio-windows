@@ -1,117 +1,19 @@
 <Window x:Class="LightWave.Studio.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="LightWave Studio" Width="1180" Height="760" MinWidth="900" MinHeight="640"
-        WindowStartupLocation="CenterScreen" Background="#0A0E22" UseLayoutRounding="True" SnapsToDevicePixels="True">
-    <Grid x:Name="Root">
-        <Grid.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#0A0E22" Offset="0"/>
-                <GradientStop Color="#1D1245" Offset="1"/>
-            </LinearGradientBrush>
-        </Grid.Background>
-
-        <!-- Animated light waves -->
-        <Canvas x:Name="WaveCanvas" IsHitTestVisible="False" ClipToBounds="True"/>
-
-        <!-- Startup / loading -->
-        <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Image x:Name="LogoLoading" Width="96" Height="96" RenderOptions.BitmapScalingMode="HighQuality"/>
-            <TextBlock Text="LightWave Studio" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,18,0,2"/>
-            <TextBlock Text="Starting up…" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
-            <ProgressBar IsIndeterminate="True" Width="220" Height="4" Margin="0,22,0,0" BorderThickness="0"
-                         Foreground="{StaticResource AccentBrush}" Background="#22FFFFFF"/>
-        </StackPanel>
-
-        <!-- Glass login card -->
-        <Border x:Name="Card" Visibility="Collapsed" Width="440" MaxHeight="680" HorizontalAlignment="Center" VerticalAlignment="Center"
-                CornerRadius="20" Padding="30" BorderThickness="1" BorderBrush="#2AEEF1FF" RenderTransformOrigin="0.5,0.5">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#9A1C2352" Offset="0"/>
-                    <GradientStop Color="#9A121735" Offset="1"/>
-                </LinearGradientBrush>
-            </Border.Background>
-            <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="0" Opacity="0.55" Color="#5EEAD4"/></Border.Effect>
-            <Border.RenderTransform>
-                <TransformGroup><TranslateTransform x:Name="CardShift"/></TransformGroup>
-            </Border.RenderTransform>
-            <StackPanel>
-                <Image x:Name="LogoCard" Width="58" Height="58" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
-                <TextBlock Text="Welcome to LightWave Studio" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,2"/>
-                <TextBlock Text="Photo · Video · Painting — offline-first" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,18"/>
-
-                <TextBlock Text="LOCAL PROFILES" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6"/>
-                <ListBox x:Name="ProfileList" Background="Transparent" BorderThickness="0" MaxHeight="170"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="ProfileList_SelectionChanged">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal">
-                                <Border Width="34" Height="34" CornerRadius="17" Background="{Binding Brush}">
-                                    <TextBlock Text="{Binding Initial}" Foreground="#101010" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <TextBlock x:Name="EmptyProfiles" Text="No profiles yet — create one below, or continue as a guest." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-
-                <StackPanel x:Name="PasswordPanel" Visibility="Collapsed" Margin="0,4,0,8">
-                    <PasswordBox x:Name="PasswordInput" KeyDown="PasswordInput_KeyDown"/>
-                    <TextBlock x:Name="PasswordError" Foreground="#FB7185" FontSize="12" Margin="0,4,0,0"/>
-                    <Button Content="Unlock" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" Click="Unlock_Click"/>
-                </StackPanel>
-
-                <Expander x:Name="CreateExpander" Header="Create a local profile" Foreground="{StaticResource TextBrush}" Margin="0,6,0,0">
-                    <StackPanel Margin="0,10,0,0">
-                        <TextBlock Text="Name" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                        <TextBox x:Name="NewName" MaxLength="32" Margin="0,3,0,8"/>
-                        <TextBlock Text="Password (optional)" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                        <PasswordBox x:Name="NewPassword" Margin="0,3,0,4"/>
-                        <TextBlock Text="Hashed with PBKDF2-SHA256 — never stored in plain text." FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="CreateError" Foreground="#FB7185" FontSize="12"/>
-                        <Button Content="Create and continue" Style="{StaticResource PrimaryButton}" Click="Create_Click"/>
-                    </StackPanel>
-                </Expander>
-
-                <Separator Margin="0,16,0,12" Background="#22FFFFFF"/>
-                <CheckBox x:Name="RememberBox" Content="Remember profile" IsChecked="True" Margin="0,0,0,10"/>
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                    <Button Grid.Column="0" Content="Guest mode" Click="Guest_Click"/>
-                    <Button Grid.Column="2" Content="Continue offline" Click="Guest_Click"/>
-                </Grid>
-                <TextBlock HorizontalAlignment="Center" Margin="0,12,0,0">
-                    <Hyperlink Click="Guest_Click" Foreground="{StaticResource MutedBrush}">Skip login</Hyperlink>
-                </TextBlock>
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="LightWave Studio" Width="1440" Height="900" MinWidth="980" MinHeight="680"
+        WindowStartupLocation="CenterScreen" Background="#0A0E22"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Grid>
+        <wv2:WebView2 x:Name="AppWebView" DefaultBackgroundColor="#0A0E22"/>
+        <Border x:Name="StartupFallback" Background="#0A0E22" Padding="36" Visibility="Collapsed">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="720">
+                <TextBlock Text="LightWave Studio could not load its workspace" FontSize="25" FontWeight="SemiBold" Foreground="White" TextAlignment="Center"/>
+                <TextBlock x:Name="StartupError" Margin="0,14,0,0" Foreground="#CBD5E1" TextWrapping="Wrap" TextAlignment="Center"/>
+                <TextBlock Margin="0,18,0,0" Foreground="#94A3B8" TextWrapping="Wrap" TextAlignment="Center"
+                           Text="Install the Microsoft Edge WebView2 Runtime, then restart LightWave Studio. Your local data has not been deleted."/>
             </StackPanel>
         </Border>
-
-        <!-- Phase-1 workspace: portable-foundation diagnostics -->
-        <Grid x:Name="StatusView" Visibility="Collapsed" Margin="40">
-            <Border CornerRadius="18" Padding="28" Background="#CC121735" BorderBrush="#2AEEF1FF" BorderThickness="1">
-                <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal">
-                        <Image x:Name="LogoStatus" Width="40" Height="40"/>
-                        <StackPanel Margin="14,0,0,0">
-                            <TextBlock x:Name="WelcomeText" FontSize="22" FontWeight="SemiBold"/>
-                            <TextBlock Text="Portable foundation (Phase 1) is running. Editing modules arrive in later phases." Foreground="{StaticResource MutedBrush}"/>
-                        </StackPanel>
-                    </StackPanel>
-                    <TextBlock Grid.Row="1" x:Name="StatusText" Margin="0,22,0,12" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12.5" LineHeight="20"/>
-                    <ListBox Grid.Row="2" x:Name="CheckList" Background="Transparent" BorderThickness="0" FontFamily="Consolas"/>
-                    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,16,0,0">
-                        <Button Content="Run self-test" Style="{StaticResource PrimaryButton}" Click="SelfTest_Click"/>
-                        <Button Content="Open data folder" Margin="10,0,0,0" Click="OpenData_Click"/>
-                        <Button Content="Sign out" Margin="10,0,0,0" Click="SignOut_Click"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
-        </Grid>
     </Grid>
 </Window>
