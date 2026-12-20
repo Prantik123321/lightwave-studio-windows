@@ -15,20 +15,45 @@ export default function Compression() {
   const [busy, setBusy] = useState(false);
   const [extracted, setExtracted] = useState<Entry[]>([]);
   const [archiveName, setArchiveName] = useState("");
+  const [zipName, setZipName] = useState("lightwave-archive");
 
   async function compress() {
+    if (!files.length) return;
     setBusy(true);
-    const input: Zippable = {};
-    for (const f of files) input[f.name] = [new Uint8Array(await f.arrayBuffer()), { level: level as 0 }];
-    zip(input, (err, out) => {
+    try {
+      const input: Zippable = {};
+      const used = new Set<string>();
+      for (const f of files) {
+        const relative = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+        const safePath = relative.replace(/\\/g, "/").split("/").filter((part) => part && part !== "." && part !== "..").join("/");
+        const cleanPath = safePath || "unnamed-file";
+        let entryName = cleanPath, n = 2;
+        while (used.has(entryName.toLowerCase())) {
+          const slash = cleanPath.lastIndexOf("/");
+          const dir = slash >= 0 ? cleanPath.slice(0, slash + 1) : "";
+          const base = slash >= 0 ? cleanPath.slice(slash + 1) : cleanPath;
+          const dot = base.lastIndexOf(".");
+          const stem = dot > 0 ? base.slice(0, dot) : base;
+          const ext = dot > 0 ? base.slice(dot) : "";
+          entryName = `${dir}${stem} (${n++})${ext}`;
+        }
+        used.add(entryName.toLowerCase());
+        input[entryName] = [new Uint8Array(await f.arrayBuffer()), { level: level as 0 }];
+      }
+      zip(input, (err, out) => {
+        setBusy(false);
+        if (err) { notify("error", "Compression failed", err.message); return; }
+        const total = files.reduce((a, f) => a + f.size, 0);
+        const fileName = (zipName.trim() || "lightwave-archive").replace(/\\.zip$/i, "") + ".zip";
+        downloadBlob(new Blob([out as BlobPart], { type: "application/zip" }), fileName);
+        play("export");
+        notify("success", "ZIP created", `${files.length} files · ${formatBytes(total)} → ${formatBytes(out.length)} · ${formatBytes(Math.max(0, total - out.length))} saved`);
+        logActivity("File Compression", `zip ${files.length} files`);
+      });
+    } catch (e) {
       setBusy(false);
-      if (err) { notify("error", "Compression failed", err.message); return; }
-      const total = files.reduce((a, f) => a + f.size, 0);
-      downloadBlob(new Blob([out as BlobPart], { type: "application/zip" }), "lightwave-archive.zip");
-      play("export");
-      notify("success", "ZIP created", `${formatBytes(total)} → ${formatBytes(out.length)} (${Math.round((1 - out.length / Math.max(1, total)) * 100)}% saved)`);
-      logActivity("File Compression", `zip ${files.length} files`);
-    });
+      notify("error", "Could not prepare ZIP", (e as Error).message);
+    }
   }
 
   async function open(fs: File[]) {
@@ -58,6 +83,7 @@ export default function Compression() {
               ))}
             </ul>
           )}
+          <Field label="Archive name"><input className="lw-input" value={zipName} maxLength={80} onChange={(e) => setZipName(e.target.value)} placeholder="lightwave-archive" /></Field>
           <Field label="Compression level"><Slider label="" min={0} max={9} value={level} onChange={setLevel} /></Field>
           <Btn primary className="w-full" disabled={!files.length || busy} onClick={compress}>{busy ? <Spinner size={15} /> : <FolderArchive size={15} />} Create ZIP</Btn>
         </div>
