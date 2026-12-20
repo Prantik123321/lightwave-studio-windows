@@ -94,8 +94,10 @@ try {
     Section "2. FFmpeg"
     $ff = Join-Path $PortableDir 'libraries\ffmpeg\ffmpeg.exe'
     if (Test-Path $ff) {
-        $v = & $ff -hide_banner -version 2>&1 | Select-Object -First 1
-        Check ($LASTEXITCODE -eq 0 -and "$v" -match 'ffmpeg version') "ffmpeg runs: $v" "ffmpeg.exe failed to run"
+        $ffOutput = @(& $ff -hide_banner -version 2>&1)
+        $ffExitCode = $LASTEXITCODE
+        $v = if ($ffOutput.Count -gt 0) { [string]$ffOutput[0] } else { '(no output)' }
+        Check ($ffExitCode -eq 0 -and "$v" -match 'ffmpeg version') "ffmpeg runs: $v" "ffmpeg.exe failed to run (exit $ffExitCode; output: $v)"
         Check (Test-Path (Join-Path $PortableDir 'libraries\ffmpeg\ffprobe.exe')) "ffprobe present" "ffprobe.exe missing"
     } elseif ($RequireFfmpeg) { Fail "libraries/ffmpeg/ffmpeg.exe MISSING" } else { Info "ffmpeg not bundled (not required for this run)" }
 
