@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Brush, Copy, Download, Eraser, Eye, EyeOff, FolderOpen, Pipette, Plus, Redo2, Save, Trash2, Undo2, ArrowUp, ArrowDown } from "lucide-react";
+import { Brush, Copy, Download, Eraser, Eye, EyeOff, FolderOpen, ImagePlus, Pipette, Plus, Redo2, Save, Trash2, Undo2, ArrowUp, ArrowDown } from "lucide-react";
 import { Btn, PageHeader, Slider, Section } from "../components/ui";
 import { canvasToBlob, downloadBlob, loadImage, rgbToHex, uid } from "../lib/util";
 import { notify } from "../lib/toast";
