@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Brush, Copy, Download, Eraser, Eye, EyeOff, FolderOpen, Pipette, Plus, Redo2, Save, Trash2, Undo2, ArrowUp, ArrowDown } from "lucide-react";
 import { Btn, PageHeader, Slider, Section } from "../components/ui";
-import { canvasToBlob, downloadBlob, rgbToHex, uid } from "../lib/util";
+import { canvasToBlob, downloadBlob, loadImage, rgbToHex, uid } from "../lib/util";
 import { notify } from "../lib/toast";
 import { play } from "../lib/sound";
 import { logActivity } from "../lib/activity";
@@ -284,6 +284,31 @@ export default function Painting() {
     if (c && !c.dataset.init && !pending.current.has(bgId)) { c.dataset.init = "1"; const x = c.getContext("2d")!; x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); }
   }, [bgId, doc]);
 
+  async function importImage(file: File) {
+    try {
+      if (!file.type.startsWith("image/")) throw new Error("Choose an image file.");
+      const image = await loadImage(file);
+      const scale = Math.min(doc.w / image.naturalWidth, doc.h / image.naturalHeight, 1);
+      const w = Math.max(1, Math.round(image.naturalWidth * scale));
+      const h = Math.max(1, Math.round(image.naturalHeight * scale));
+      const temp = document.createElement("canvas");
+      temp.width = doc.w; temp.height = doc.h;
+      const ctx = temp.getContext("2d");
+      if (!ctx) throw new Error("Could not create an image canvas.");
+      ctx.drawImage(image, Math.round((doc.w - w) / 2), Math.round((doc.h - h) / 2), w, h);
+      if (image.src.startsWith("blob:")) URL.revokeObjectURL(image.src);
+      const id = uid();
+      pending.current.set(id, temp.toDataURL("image/png"));
+      setLayers((ls) => [...ls, { id, name: file.name.replace(/\\.[^.]+$/, "") || "Imported image", visible: true, opacity: 1 }]);
+      setActive(id);
+      play("import");
+      notify("success", "Image added as a new layer", `${w}×${h} px — original document size preserved.`);
+      logActivity("Painting Studio", "import image layer");
+    } catch (e) {
+      notify("error", "Could not import image", (e as Error).message);
+    }
+  }
+
   async function exportPng(transparentBg: boolean) {
     const blob = await canvasToBlob(flatten(transparentBg ? undefined : "#ffffff"), "image/png");
     downloadBlob(blob, "lightwave-painting.png");
@@ -313,6 +338,7 @@ export default function Painting() {
         actions={<>
           <Btn onClick={undo}><Undo2 size={15} /></Btn><Btn onClick={redo}><Redo2 size={15} /></Btn>
           <label className="lw-btn cursor-pointer"><FolderOpen size={15} /> Open<input hidden type="file" accept=".lwpaint" onChange={(e) => e.target.files?.[0] && void openProject(e.target.files[0])} /></label>
+          <label className="lw-btn cursor-pointer"><ImagePlus size={15} /> Import image<input hidden type="file" accept="image/*" onChange={(e) => { const file = e.target.files?.[0]; if (file) void importImage(file); e.currentTarget.value = ""; }} /></label>
           <Btn onClick={saveProject}><Save size={15} /> Save</Btn>
           <Btn primary onClick={() => exportPng(false)}><Download size={15} /> Export PNG</Btn>
         </>}
