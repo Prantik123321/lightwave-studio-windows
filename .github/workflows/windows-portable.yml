@@ -42,6 +42,7 @@ jobs:
       - name: Build web workspace
         run: |
           npm ci
+          npm run typecheck
           npm run build
 
       - name: Restore dependencies
