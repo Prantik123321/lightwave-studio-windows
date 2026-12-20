@@ -41,6 +41,13 @@ export const PRESETS: { name: string; adj: Partial<Adj> }[] = [
   { name: "Faded", adj: { contrast: -18, lift: [10, 10, 10], saturation: -18, highlights: -12 } },
   { name: "High Key", adj: { exposure: 0.5, contrast: -10, shadows: 40, highlights: -25, saturation: -6 } },
   { name: "Noir", adj: { mono: true, contrast: 35, vignette: 45, exposure: -0.1 } },
+  { name: "Portrait Soft", adj: { exposure: 0.12, contrast: -8, highlights: -18, shadows: 18, temperature: 8, saturation: 4, vibrance: 22, vignette: 12 } },
+  { name: "Golden Hour", adj: { exposure: 0.18, contrast: 8, highlights: -16, shadows: 12, temperature: 26, tint: 5, saturation: 12, vibrance: 18, vignette: 18 } },
+  { name: "Arctic Blue", adj: { contrast: 16, temperature: -28, tint: -4, saturation: -8, vibrance: 12, lift: [-3, 2, 10], gain: [4, 2, 12] } },
+  { name: "Matte Film", adj: { contrast: -22, highlights: -14, shadows: 18, saturation: -16, lift: [9, 9, 10], vignette: 18 } },
+  { name: "Teal & Orange", adj: { contrast: 20, saturation: 8, vibrance: 18, lift: [-5, 1, 9], gamma: [0, 2, -2], gain: [13, 4, -9], vignette: 28 } },
+  { name: "Clean Product", adj: { exposure: 0.16, contrast: 10, highlights: -12, shadows: 12, saturation: -4, vibrance: 8, sharpen: 18 } },
+  { name: "Pastel", adj: { contrast: -18, saturation: -10, vibrance: 14, highlights: -20, shadows: 16, lift: [8, 7, 10], gamma: [3, 2, 4] } },
 ];
 
 export function mergeAdj(p: Partial<Adj>): Adj {
