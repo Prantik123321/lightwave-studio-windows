@@ -34,14 +34,48 @@ export default function FileOrganizer() {
         const p = plan[i];
         const sub = await root.getDirectoryHandle(p.cat, { create: true });
         let name = p.name, n = 1;
-        const exists = async (nm: string) => { try { await sub.getFileHandle(nm); return true; } catch { return false; } };
+        const exists = async (nm: string) => {
+          try { await sub.getFileHandle(nm); return true; }
+          catch (e) {
+            if ((e as DOMException).name === "NotFoundError") return false;
+            throw e;
+          }
+        };
         while (await exists(name)) name = p.name.replace(/(\.[^.]*)?$/, ` (${n++})$1`);
         const file = await p.handle.getFile();
-        const out = await (await sub.getFileHandle(name, { create: true })).createWritable();
-        await out.write(file); await out.close();
-        // only delete the original once the copy is verified
-        const check = await (await sub.getFileHandle(name)).getFile();
-        if (check.size === file.size) { await root.removeEntry(p.name); moved++; }
+        const destination = await sub.getFileHandle(name, { create: true });
+        const out = await destination.createWritable();
+        try {
+          await out.write(file);
+          await out.close();
+        } catch (e) {
+          try { await out.abort(); } catch { /* best effort */ }
+          try { await sub.removeEntry(name); } catch { /* best effort */ }
+          throw e;
+        }
+
+        // Verify bytes in bounded chunks before removing the original. A size-only check
+        // could silently accept a truncated or corrupted copy of the same length.
+        const check = await destination.getFile();
+        let identical = check.size === file.size;
+        const chunkSize = 1024 * 1024;
+        for (let offset = 0; identical && offset < file.size; offset += chunkSize) {
+          const end = Math.min(file.size, offset + chunkSize);
+          const [sourceBytes, copiedBytes] = await Promise.all([
+            file.slice(offset, end).arrayBuffer(),
+            check.slice(offset, end).arrayBuffer(),
+          ]);
+          const a = new Uint8Array(sourceBytes);
+          const b = new Uint8Array(copiedBytes);
+          for (let j = 0; j < a.length; j++) {
+            if (a[j] !== b[j]) { identical = false; break; }
+          }
+        }
+        if (identical) { await root.removeEntry(p.name); moved++; }
+        else {
+          try { await sub.removeEntry(name); } catch { /* preserve the original even if cleanup fails */ }
+          throw new Error(`Verification failed for "${p.name}". The original file was kept.`);
+        }
         setProg(((i + 1) / plan.length) * 100);
       }
       play("success"); notify("success", `Organized ${moved} files`, "Files were copied, verified, then removed from the original location.");
