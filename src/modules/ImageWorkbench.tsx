@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Eye, FlipHorizontal, FlipVertical, ImagePlus, RotateCcw, RotateCw, Undo2, FileDown } from "lucide-react";
+import { Download, Eye, FlipHorizontal, FlipVertical, ImagePlus, RotateCcw, RotateCw, Undo2, Redo2, FileDown, Wand2, Droplets } from "lucide-react";
 import { Btn, DropZone, PageHeader, Section, Slider, Switch, Spinner } from "../components/ui";
 import { NEUTRAL, PRESETS, gradePixel, histogram, isNeutral, mergeAdj, processImage, renderGeometry, type Adj, type Geometry, type V3 } from "../lib/imageEngine";
 import { buildCubeText } from "../lib/cube";
@@ -33,16 +33,22 @@ export function ImageWorkbench({ mode }: { mode: "photo" | "grade" }) {
   const { luts } = lutStore.use();
   const lut = useMemo(() => getCube(lutId), [lutId, luts]);
   const history = useRef<Adj[]>([]);
+  const redoHistory = useRef<Adj[]>([]);
+  const cloneAdj = (a: Adj): Adj => ({ ...a, lift: [...a.lift] as V3, gamma: [...a.gamma] as V3, gain: [...a.gain] as V3 });
 
   const set = (k: Key) => (v: number) => setAdj((a) => ({ ...a, [k]: v }));
   const setV3 = (k: "lift" | "gamma" | "gain", i: number) => (v: number) =>
     setAdj((a) => { const n = [...a[k]] as V3; n[i] = v; return { ...a, [k]: n }; });
-  const commit = () => { history.current.push(adj); if (history.current.length > 50) history.current.shift(); };
+  const commit = () => {
+    history.current.push(cloneAdj(adj));
+    if (history.current.length > 100) history.current.shift();
+    redoHistory.current = [];
+  };
 
   async function open(files: File[]) {
     try {
       const i = await loadImage(files[0]);
-      setImg(i); setFileName(files[0].name.replace(/\.[^.]+$/, "")); setAdj(NEUTRAL); setGeo(GEO0); setLutId(null);
+      setImg(i); setFileName(files[0].name.replace(/\.[^.]+$/, "")); setAdj(NEUTRAL); setGeo(GEO0); setLutId(null); history.current = []; redoHistory.current = [];
       setInfo(`${i.naturalWidth} × ${i.naturalHeight}px`);
       logActivity(mode === "photo" ? "Photo Editor" : "Color Grading", "open image");
     } catch (e) { notify("error", "Could not open image", (e as Error).message); }
@@ -98,7 +104,67 @@ export function ImageWorkbench({ mode }: { mode: "photo" | "grade" }) {
   }
 
   const reset = () => { commit(); setAdj(NEUTRAL); setLutId(null); };
-  const undo = () => { const p = history.current.pop(); if (p) setAdj(p); };
+  const undo = () => {
+    const previous = history.current.pop();
+    if (!previous) return;
+    redoHistory.current.push(cloneAdj(adj));
+    setAdj(previous);
+  };
+  const redo = () => {
+    const next = redoHistory.current.pop();
+    if (!next) return;
+    history.current.push(cloneAdj(adj));
+    setAdj(next);
+  };
+
+  function autoEnhance() {
+    if (!src) return;
+    const bins = new Uint32Array(256);
+    const data = src.data;
+    const stride = Math.max(1, Math.floor((data.length / 4) / 100000));
+    let total = 0, sum = 0;
+    for (let px = 0; px < data.length / 4; px += stride) {
+      const i = px * 4;
+      const y = Math.max(0, Math.min(255, Math.round(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2])));
+      bins[y]++; total++; sum += y;
+    }
+    const percentile = (q: number) => {
+      const target = total * q;
+      let acc = 0;
+      for (let i = 0; i < 256; i++) { acc += bins[i]; if (acc >= target) return i; }
+      return 255;
+    };
+    const low = percentile(0.02) / 255, high = percentile(0.98) / 255;
+    const mean = sum / Math.max(1, total) / 255;
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    const exposure = clamp(Math.log2(0.48 / Math.max(0.06, mean)), -1.25, 1.25);
+    const contrast = clamp((0.78 - (high - low)) * 58, -12, 24);
+    const shadows = clamp((0.22 - low) * 95, -8, 24);
+    const highlights = clamp((high - 0.88) * -65, -18, 8);
+    commit();
+    setAdj((a) => ({ ...a, exposure, contrast, shadows, highlights, vibrance: Math.max(a.vibrance, 10) }));
+    notify("success", "Auto Enhance applied", "Exposure, contrast, shadows and vibrance were balanced from the image histogram.");
+  }
+
+  function autoWhiteBalance() {
+    if (!src) return;
+    const data = src.data;
+    const stride = Math.max(1, Math.floor((data.length / 4) / 100000));
+    let r = 0, g = 0, b = 0, count = 0;
+    for (let px = 0; px < data.length / 4; px += stride) {
+      const i = px * 4, alpha = data[i + 3] / 255;
+      if (alpha < 0.1) continue;
+      r += data[i] * alpha; g += data[i + 1] * alpha; b += data[i + 2] * alpha; count += alpha;
+    }
+    if (!count) return;
+    r /= count; g /= count; b /= count;
+    const avg = Math.max(1, (r + g + b) / 3);
+    const temperature = Math.max(-35, Math.min(35, ((b - r) / avg) * 90));
+    const tint = Math.max(-25, Math.min(25, ((g - (r + b) / 2) / avg) * 90));
+    commit();
+    setAdj((a) => ({ ...a, temperature, tint }));
+    notify("success", "Auto White Balance applied", "Neutralized the average colour cast. Fine-tune Temperature and Tint if needed.");
+  }
 
   const rot = (d: 90 | -90) => setGeo((g) => ({ ...g, rotate: ((g.rotate + (d === 90 ? 90 : 270)) % 360) as Geometry["rotate"] }));
 
@@ -112,7 +178,10 @@ export function ImageWorkbench({ mode }: { mode: "photo" | "grade" }) {
         badge={info || undefined}
         actions={img && (
           <>
-            <Btn onClick={undo} title="Undo last reset/preset"><Undo2 size={15} /> Undo</Btn>
+            <Btn onClick={undo} disabled={history.current.length === 0} title="Undo adjustment"><Undo2 size={15} /> Undo</Btn>
+            <Btn onClick={redo} disabled={redoHistory.current.length === 0} title="Redo adjustment"><Redo2 size={15} /> Redo</Btn>
+            {mode === "photo" && <Btn onClick={autoEnhance}><Wand2 size={15} /> Auto Enhance</Btn>}
+            <Btn onClick={autoWhiteBalance}><Droplets size={15} /> Auto WB</Btn>
             <Btn onClick={reset}><RotateCcw size={15} /> Reset</Btn>
             <Btn primary onClick={exportImage} disabled={busy}>{busy ? <Spinner size={15} /> : <Download size={15} />} Export</Btn>
           </>
@@ -138,7 +207,11 @@ export function ImageWorkbench({ mode }: { mode: "photo" | "grade" }) {
             </div>
           </div>
 
-          <div className="lw-panel a-side flex w-[300px] shrink-0 flex-col overflow-y-auto">
+          <div className="lw-panel a-side flex w-[300px] shrink-0 flex-col overflow-y-auto"
+            onPointerDownCapture={(e) => {
+              const target = e.target as HTMLInputElement;
+              if (target instanceof HTMLInputElement && target.type === "range") commit();
+            }}>
             <div className="border-b border-[var(--lw-border)] p-3"><canvas ref={hist} width={256} height={72} className="h-[72px] w-full rounded-md bg-black/30" /></div>
 
             {mode === "photo" && (
@@ -182,7 +255,7 @@ export function ImageWorkbench({ mode }: { mode: "photo" | "grade" }) {
               <Slider label="Tint" value={adj.tint} onChange={set("tint")} />
               <Slider label="Saturation" value={adj.saturation} onChange={set("saturation")} />
               <Slider label="Vibrance" value={adj.vibrance} onChange={set("vibrance")} />
-              <Switch label="Black & white" checked={adj.mono} onChange={(v) => setAdj((a) => ({ ...a, mono: v }))} />
+              <Switch label="Black & white" checked={adj.mono} onChange={(v) => { commit(); setAdj((a) => ({ ...a, mono: v })); }} />
             </Section>
 
             {mode === "grade" && (
