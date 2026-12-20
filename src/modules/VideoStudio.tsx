@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Film, Pause, Play, Scissors, Video } from "lucide-react";
 import { Btn, DropZone, Field, PageHeader, Progress, Section, Slider, Spinner } from "../components/ui";
-import { downloadBlob } from "../lib/util";
+import { canvasToBlob, downloadBlob } from "../lib/util";
 import { notify } from "../lib/toast";
 import { play } from "../lib/sound";
 import { logActivity } from "../lib/activity";
@@ -23,6 +23,8 @@ export default function VideoStudio({ grading }: { grading?: boolean }) {
   const [playing, setPlaying] = useState(false);
   const [g, setG] = useState<G>(G0);
   const [speed, setSpeed] = useState(1);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
   const [title, setTitle] = useState("");
   const [fade, setFade] = useState(0.5);
   const [res, setRes] = useState(0);
@@ -31,6 +33,7 @@ export default function VideoStudio({ grading }: { grading?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const state = useRef({ g, title, fade, trim, speed, exporting: false });
+  const lastUiUpdate = useRef(0);
   state.current = { g, title, fade, trim, speed, exporting };
 
   const filter = (x: G) => `brightness(${x.brightness}%) contrast(${x.contrast}%) saturate(${x.saturation}%) hue-rotate(${x.hue}deg) sepia(${x.sepia}%) blur(${x.blur}px)`;
@@ -63,7 +66,8 @@ export default function VideoStudio({ grading }: { grading?: boolean }) {
       const v = video.current;
       if (!v) return;
       draw();
-      setT(v.currentTime);
+      const now = performance.now();
+      if (now - lastUiUpdate.current >= 120) { lastUiUpdate.current = now; setT(v.currentTime); }
       if (!state.current.exporting && !v.paused && v.currentTime >= state.current.trim[1]) { v.pause(); v.currentTime = state.current.trim[0]; setPlaying(false); }
     };
     raf = requestAnimationFrame(loop);
@@ -71,7 +75,7 @@ export default function VideoStudio({ grading }: { grading?: boolean }) {
   }, [url]);
 
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  useEffect(() => { if (video.current) video.current.playbackRate = speed; }, [speed, url]);
+  useEffect(() => { if (video.current) { video.current.playbackRate = speed; video.current.volume = volume; video.current.muted = muted; } }, [speed, volume, muted, url]);
 
   function open(f: File[]) {
     if (url) URL.revokeObjectURL(url);
@@ -97,31 +101,74 @@ export default function VideoStudio({ grading }: { grading?: boolean }) {
   };
 
   async function exportVideo() {
-    const v = video.current!, c = canvas.current!;
-    if (typeof MediaRecorder === "undefined") { notify("error", "MediaRecorder isn't available in this browser"); return; }
+    const v = video.current, c = canvas.current;
+    if (!v || !c || !v.videoWidth) { notify("warning", "Open a video before exporting"); return; }
+    if (typeof MediaRecorder === "undefined" || typeof c.captureStream !== "function") { notify("error", "Video recording is not supported by this runtime"); return; }
     const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((m) => MediaRecorder.isTypeSupported(m));
     if (!mime) { notify("error", "No supported video encoder"); return; }
-    setExporting(true); setProg(0); v.pause(); v.currentTime = trim[0];
-    await new Promise((r) => (v.onseeked = () => r(null)));
-    const vs = c.captureStream(30);
-    try { (v as HTMLVideoElement & { captureStream(): MediaStream }).captureStream().getAudioTracks().forEach((tr) => vs.addTrack(tr)); } catch { /* no audio */ }
-    const rec = new MediaRecorder(vs, { mimeType: mime, videoBitsPerSecond: Math.min(24_000_000, c.width * c.height * 6) });
-    const chunks: Blob[] = [];
-    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    const done = new Promise<void>((r) => (rec.onstop = () => r()));
-    rec.start(500);
-    v.playbackRate = speed;
-    await v.play();
-    const poll = setInterval(() => {
-      setProg(((v.currentTime - trim[0]) / Math.max(0.01, trim[1] - trim[0])) * 100);
-      if (v.currentTime >= trim[1] || v.ended) { clearInterval(poll); v.pause(); rec.stop(); }
-    }, 100);
-    await done;
-    const ext = mime.includes("mp4") ? "mp4" : "webm";
-    downloadBlob(new Blob(chunks, { type: mime }), `${name}-lightwave.${ext}`);
-    setExporting(false); setPlaying(false); v.currentTime = trim[0];
-    play("export"); notify("success", "Video exported", `${ext.toUpperCase()} · ${(chunks.reduce((a, b) => a + b.size, 0) / 1048576).toFixed(1)} MB — rendered in real time.`);
-    logActivity(grading ? "Video Color Grading" : "Video Editor", "export");
+    setExporting(true); setProg(0); v.pause();
+    let stream: MediaStream | null = null;
+    let poll: ReturnType<typeof setInterval> | null = null;
+    let recorder: MediaRecorder | null = null;
+    try {
+      v.currentTime = trim[0];
+      await new Promise<void>((resolve, reject) => {
+        if (Math.abs(v.currentTime - trim[0]) < 0.02 && v.readyState >= 2) { resolve(); return; }
+        const done = () => { cleanup(); resolve(); };
+        const failed = () => { cleanup(); reject(new Error("Could not seek to the selected in-point")); };
+        const cleanup = () => { v.removeEventListener("seeked", done); v.removeEventListener("error", failed); };
+        v.addEventListener("seeked", done, { once: true });
+        v.addEventListener("error", failed, { once: true });
+      });
+      stream = c.captureStream(30);
+      try {
+        const audio = (v as HTMLVideoElement & { captureStream?: () => MediaStream }).captureStream?.();
+        audio?.getAudioTracks().forEach((track) => stream?.addTrack(track));
+      } catch { /* source audio capture is optional in restricted runtimes */ }
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.min(12_000_000, c.width * c.height * 3) });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      const done = new Promise<void>((resolve, reject) => {
+        recorder!.onstop = () => resolve();
+        recorder!.onerror = () => reject(new Error("The video encoder stopped unexpectedly"));
+      });
+      recorder.start(500);
+      v.playbackRate = speed;
+      await v.play();
+      poll = setInterval(() => {
+        setProg(Math.max(0, Math.min(100, ((v.currentTime - trim[0]) / Math.max(0.01, trim[1] - trim[0])) * 100)));
+        if (v.currentTime >= trim[1] || v.ended) {
+          if (poll) { clearInterval(poll); poll = null; }
+          v.pause();
+          if (recorder?.state === "recording") recorder.stop();
+        }
+      }, 100);
+      await done;
+      const ext = mime.includes("mp4") ? "mp4" : "webm";
+      const blob = new Blob(chunks, { type: mime });
+      if (!blob.size) throw new Error("The encoder produced an empty file");
+      downloadBlob(blob, `${name}-lightwave.${ext}`);
+      play("export"); notify("success", "Video exported", `${ext.toUpperCase()} · ${(blob.size / 1048576).toFixed(1)} MB — rendered in real time.`);
+      logActivity(grading ? "Video Color Grading" : "Video Editor", "export");
+    } catch (e) {
+      notify("error", "Video export failed", (e as Error).message);
+      if (recorder?.state === "recording") recorder.stop();
+    } finally {
+      if (poll) clearInterval(poll);
+      stream?.getTracks().forEach((track) => track.stop());
+      v.pause(); v.playbackRate = speed; v.currentTime = trim[0];
+      setExporting(false); setPlaying(false); setProg(0);
+    }
+  }
+
+  async function exportFrame() {
+    const c = canvas.current;
+    if (!c || !video.current?.videoWidth) { notify("warning", "Open a video before exporting a frame"); return; }
+    try {
+      const blob = await canvasToBlob(c, "image/png");
+      downloadBlob(blob, `${name}-frame-${Math.round(video.current.currentTime * 1000)}ms.png`);
+      play("export"); notify("success", "Frame exported", "Saved the current graded preview as PNG.");
+    } catch (e) { notify("error", "Frame export failed", (e as Error).message); }
   }
 
   const gs: [keyof G, string, number, number][] = [["brightness", "Brightness", 40, 200], ["contrast", "Contrast", 40, 200], ["saturation", "Saturation", 0, 250], ["hue", "Hue rotate", -180, 180], ["sepia", "Warmth (sepia)", 0, 100], ["blur", "Blur", 0, 12]];
@@ -130,7 +177,7 @@ export default function VideoStudio({ grading }: { grading?: boolean }) {
     <div className="flex h-full flex-col">
       <PageHeader title={grading ? "Video Color Grading" : "Video Editor"}
         subtitle="Trim, speed, colour grade, title and fades with a live canvas preview. Browser export is real-time WebM; the Windows edition renders with FFmpeg (H.264/H.265, up to 4K)."
-        actions={url && <><Btn onClick={() => setUrl(null)}><Film size={15} /> New</Btn><Btn primary onClick={exportVideo} disabled={exporting}>{exporting ? <Spinner size={15} /> : <Download size={15} />} Export</Btn></>} />
+        actions={url && <><Btn onClick={exportFrame}><Download size={15} /> Save frame</Btn><Btn onClick={() => setUrl(null)}><Film size={15} /> New</Btn><Btn primary onClick={exportVideo} disabled={exporting}>{exporting ? <Spinner size={15} /> : <Download size={15} />} Export</Btn></>} />
       {!url ? <div className="grid flex-1 place-items-center"><div className="w-full max-w-xl"><DropZone accept="video/*" onFiles={open} icon={<Video size={34} />} label="Drop a video here or click to open (MP4, WebM, MOV…)" /></div></div> : (
         <div className="flex min-h-0 flex-1 gap-4">
           <div className="lw-panel flex min-w-0 flex-1 flex-col overflow-hidden">
