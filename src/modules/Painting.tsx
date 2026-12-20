@@ -361,7 +361,10 @@ export default function Painting() {
       else if (e.key === "]") setSize((s) => Math.min(300, s + 4));
       else if (e.key === "b") setTool("brush");
       else if (e.key === "e") setTool("eraser");
-      else if (e.key === "i") setTool("picker");\n      else if (e.key === "l") setTool("line");\n      else if (e.key === "u") setTool("rectangle");\n      else if (e.key === "o") setTool("ellipse");
+      else if (e.key === "i") setTool("picker");
+      else if (e.key === "l") setTool("line");
+      else if (e.key === "u") setTool("rectangle");
+      else if (e.key === "o") setTool("ellipse");
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
