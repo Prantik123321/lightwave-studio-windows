@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Brush, Copy, Download, Eraser, Eye, EyeOff, FolderOpen, ImagePlus, Pipette, Plus, Redo2, Save, Trash2, Undo2, ArrowUp, ArrowDown } from "lucide-react";
+import { Brush, Copy, Download, Eraser, Eye, EyeOff, FolderOpen, ImagePlus, Minus, Square, Circle, Pipette, Plus, Redo2, Save, Trash2, Undo2, ArrowUp, ArrowDown } from "lucide-react";
 import { Btn, PageHeader, Slider, Section } from "../components/ui";
 import { canvasToBlob, downloadBlob, loadImage, rgbToHex, uid } from "../lib/util";
 import { notify } from "../lib/toast";
@@ -7,15 +7,40 @@ import { play } from "../lib/sound";
 import { logActivity } from "../lib/activity";
 
 interface Layer { id: string; name: string; visible: boolean; opacity: number }
-type BrushKind = "soft" | "hard" | "pencil" | "marker" | "spray";
-type Tool = "brush" | "eraser" | "picker";
+type BrushShape = "round" | "square" | "flat" | "spray" | "grain" | "star" | "leaf" | "pixel" | "glow" | "hatch";
+type Tool = "brush" | "eraser" | "picker" | "line" | "rectangle" | "ellipse";
+interface BrushPreset {
+  id: string; name: string; shape: BrushShape; hardness: number; flow: number;
+  size: number; spacing: number; scatter: number; angle: number;
+}
 
-const BRUSHES: { id: BrushKind; name: string; hardness: number; flow: number; size: number }[] = [
-  { id: "soft", name: "Soft round", hardness: 0.25, flow: 0.6, size: 40 },
-  { id: "hard", name: "Hard round", hardness: 1, flow: 1, size: 24 },
-  { id: "pencil", name: "Pencil", hardness: 0.9, flow: 0.85, size: 4 },
-  { id: "marker", name: "Marker", hardness: 0.85, flow: 0.3, size: 30 },
-  { id: "spray", name: "Spray", hardness: 0, flow: 0.5, size: 60 },
+// 25 distinct presets. Presets configure the actual stamp shape, spacing, opacity and scatter.
+const BRUSHES: BrushPreset[] = [
+  { id: "soft-airbrush", name: "Soft Airbrush", shape: "glow", hardness: 0.08, flow: 0.16, size: 92, spacing: 0.08, scatter: 0.02, angle: 0 },
+  { id: "soft-round", name: "Soft Round", shape: "round", hardness: 0.22, flow: 0.58, size: 42, spacing: 0.12, scatter: 0, angle: 0 },
+  { id: "hard-round", name: "Hard Round", shape: "round", hardness: 1, flow: 1, size: 24, spacing: 0.12, scatter: 0, angle: 0 },
+  { id: "fine-liner", name: "Fine Liner", shape: "round", hardness: 1, flow: 1, size: 3, spacing: 0.08, scatter: 0, angle: 0 },
+  { id: "graphite", name: "Graphite Pencil", shape: "grain", hardness: 0.92, flow: 0.42, size: 7, spacing: 0.16, scatter: 0.06, angle: -20 },
+  { id: "mechanical", name: "Mechanical Pencil", shape: "round", hardness: 1, flow: 0.82, size: 2, spacing: 0.1, scatter: 0, angle: 0 },
+  { id: "charcoal", name: "Charcoal", shape: "grain", hardness: 0.5, flow: 0.38, size: 34, spacing: 0.18, scatter: 0.22, angle: 12 },
+  { id: "chalk", name: "Chalk", shape: "hatch", hardness: 0.7, flow: 0.58, size: 22, spacing: 0.2, scatter: 0.08, angle: -25 },
+  { id: "ink", name: "Ink Pen", shape: "round", hardness: 1, flow: 1, size: 5, spacing: 0.06, scatter: 0, angle: 0 },
+  { id: "calligraphy", name: "Calligraphy", shape: "flat", hardness: 0.95, flow: 0.9, size: 24, spacing: 0.1, scatter: 0, angle: -35 },
+  { id: "marker", name: "Marker", shape: "flat", hardness: 0.85, flow: 0.42, size: 28, spacing: 0.08, scatter: 0, angle: -18 },
+  { id: "highlighter", name: "Highlighter", shape: "flat", hardness: 0.78, flow: 0.22, size: 34, spacing: 0.08, scatter: 0, angle: 0 },
+  { id: "flat-brush", name: "Flat Brush", shape: "flat", hardness: 0.82, flow: 0.82, size: 38, spacing: 0.16, scatter: 0, angle: 24 },
+  { id: "oil-brush", name: "Oil Brush", shape: "grain", hardness: 0.72, flow: 0.7, size: 46, spacing: 0.2, scatter: 0.08, angle: 35 },
+  { id: "watercolor", name: "Watercolor", shape: "round", hardness: 0.05, flow: 0.12, size: 68, spacing: 0.1, scatter: 0.03, angle: 0 },
+  { id: "dry-brush", name: "Dry Brush", shape: "hatch", hardness: 0.82, flow: 0.5, size: 26, spacing: 0.24, scatter: 0.14, angle: 15 },
+  { id: "spray", name: "Spray", shape: "spray", hardness: 0, flow: 0.5, size: 62, spacing: 0.12, scatter: 0.8, angle: 0 },
+  { id: "splatter", name: "Splatter", shape: "spray", hardness: 1, flow: 0.78, size: 54, spacing: 0.3, scatter: 1, angle: 0 },
+  { id: "pixel", name: "Pixel Brush", shape: "pixel", hardness: 1, flow: 1, size: 10, spacing: 0.5, scatter: 0, angle: 0 },
+  { id: "square", name: "Square", shape: "square", hardness: 1, flow: 1, size: 22, spacing: 0.18, scatter: 0, angle: 0 },
+  { id: "star", name: "Star Stamp", shape: "star", hardness: 1, flow: 0.85, size: 32, spacing: 0.7, scatter: 0.05, angle: 0 },
+  { id: "leaf", name: "Leaf Stamp", shape: "leaf", hardness: 0.9, flow: 0.78, size: 34, spacing: 0.4, scatter: 0.12, angle: -28 },
+  { id: "cloud", name: "Cloud Brush", shape: "glow", hardness: 0.02, flow: 0.12, size: 112, spacing: 0.12, scatter: 0.18, angle: 0 },
+  { id: "neon", name: "Neon Glow", shape: "glow", hardness: 0.18, flow: 0.34, size: 38, spacing: 0.1, scatter: 0, angle: 0 },
+  { id: "texture", name: "Texture Brush", shape: "grain", hardness: 0.62, flow: 0.52, size: 42, spacing: 0.2, scatter: 0.28, angle: 42 },
 ];
 const SIZES = [[1280, 720], [1600, 1000], [1920, 1080], [1024, 1024], [3840, 2160]] as const;
 const SWATCHES = ["#000000", "#ffffff", "#ef4444", "#f97316", "#facc15", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899", "#78350f", "#94a3b8"];
@@ -25,10 +50,17 @@ export default function Painting() {
   const [layers, setLayers] = useState<Layer[]>([{ id: "bg", name: "Background", visible: true, opacity: 1 }]);
   const [active, setActive] = useState("bg");
   const [tool, setTool] = useState<Tool>("brush");
-  const [brush, setBrush] = useState<BrushKind>("soft");
+  const [brush, setBrush] = useState("soft-airbrush");
+  const activeBrush = BRUSHES.find((b) => b.id === brush) ?? BRUSHES[0];
   const [size, setSize] = useState(40);
   const [hardness, setHardness] = useState(0.25);
-  const [flow, setFlow] = useState(0.6);
+  const [flow, setFlow] = useState(0.16);
+  const [spacing, setSpacing] = useState(0.08);
+  const [scatter, setScatter] = useState(0.02);
+  const [angle, setAngle] = useState(0);
+  const [smoothing, setSmoothing] = useState(28);
+  const [symmetry, setSymmetry] = useState<"none" | "horizontal" | "vertical" | "both">("none");
+  const [shapeFill, setShapeFill] = useState(false);
   const [color, setColor] = useState("#5eead4");
   const [zoom, setZoom] = useState(0.5);
   const [, setTick] = useState(0);
@@ -40,7 +72,7 @@ export default function Painting() {
   const undoStack = useRef<{ id: string; data: ImageData }[]>([]);
   const redoStack = useRef<{ id: string; data: ImageData }[]>([]);
   const stamps = useRef(new Map<string, HTMLCanvasElement>());
-  const drawing = useRef<{ last: { x: number; y: number }; carry: number } | null>(null);
+  const drawing = useRef<{ last: { x: number; y: number }; start: { x: number; y: number }; carry: number; tool: Tool } | null>(null);
 
   const setRef = useCallback((id: string, el: HTMLCanvasElement | null) => {
     if (!el) { canvases.current.delete(id); return; }
@@ -73,40 +105,105 @@ export default function Painting() {
   }
 
   function stamp(sz: number): HTMLCanvasElement {
-    const key = `${sz}|${color}|${hardness.toFixed(2)}`;
+    const key = `${activeBrush.shape}|${Math.round(sz)}|${color}|${hardness.toFixed(2)}|${angle}`;
     let s = stamps.current.get(key);
     if (s) return s;
-    if (stamps.current.size > 60) stamps.current.clear();
+    if (stamps.current.size > 100) stamps.current.clear();
     s = document.createElement("canvas");
-    s.width = s.height = Math.max(1, Math.ceil(sz));
+    const side = Math.max(2, Math.min(512, Math.ceil(sz)));
+    s.width = s.height = side;
     const x = s.getContext("2d")!;
-    const r = s.width / 2;
-    const g = x.createRadialGradient(r, r, 0, r, r, r);
-    const inner = Math.min(0.98, hardness);
-    g.addColorStop(0, color); g.addColorStop(inner, color);
+    const r = side / 2;
+    x.translate(r, r);
+    x.rotate(angle * Math.PI / 180);
     const [cr, cg, cb] = [parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16)];
-    g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
-    x.fillStyle = g; x.beginPath(); x.arc(r, r, r, 0, 6.2832); x.fill();
+    if (activeBrush.shape === "square" || activeBrush.shape === "pixel") {
+      x.fillStyle = color;
+      const d = activeBrush.shape === "pixel" ? Math.max(2, Math.round(sz / 5)) : side;
+      x.fillRect(-d / 2, -d / 2, d, d);
+    } else if (activeBrush.shape === "flat") {
+      x.fillStyle = color;
+      x.fillRect(-r, -r * 0.34, side, r * 0.68);
+    } else if (activeBrush.shape === "star") {
+      x.fillStyle = color; x.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const radius = i % 2 === 0 ? r : r * 0.42;
+        const a = -Math.PI / 2 + i * Math.PI / 5;
+        const px = Math.cos(a) * radius, py = Math.sin(a) * radius;
+        if (i === 0) x.moveTo(px, py); else x.lineTo(px, py);
+      }
+      x.closePath(); x.fill();
+    } else if (activeBrush.shape === "leaf") {
+      x.fillStyle = color; x.beginPath(); x.ellipse(0, 0, r * 0.42, r, 0, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = `rgba(${cr},${cg},${cb},.65)`; x.lineWidth = Math.max(1, r * 0.06);
+      x.beginPath(); x.moveTo(0, -r * 0.8); x.lineTo(0, r * 0.8); x.stroke();
+    } else if (activeBrush.shape === "hatch") {
+      x.save(); x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.clip();
+      x.strokeStyle = color; x.lineWidth = Math.max(1, r * 0.12);
+      for (let p = -side; p <= side; p += Math.max(3, r * 0.24)) {
+        x.beginPath(); x.moveTo(-r, p); x.lineTo(r, p - side); x.stroke();
+      }
+      x.restore();
+    } else {
+      const g = x.createRadialGradient(0, 0, activeBrush.shape === "glow" ? 0 : r * Math.max(0, hardness * 0.92), 0, 0, r);
+      if (activeBrush.shape === "glow") {
+        g.addColorStop(0, `rgba(${cr},${cg},${cb},.42)`);
+        g.addColorStop(0.45, `rgba(${cr},${cg},${cb},.16)`);
+        g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+      } else {
+        g.addColorStop(0, color);
+        g.addColorStop(Math.min(0.98, hardness), color);
+        g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+      }
+      x.fillStyle = g; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill();
+      if (activeBrush.shape === "grain") {
+        x.save(); x.globalAlpha = 0.16; x.fillStyle = "#ffffff";
+        for (let i = 0; i < Math.round(side * 0.35); i++) {
+          const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r;
+          x.fillRect(Math.cos(a) * d, Math.sin(a) * d, 1, 1);
+        }
+        x.restore();
+      }
+    }
     stamps.current.set(key, s);
     return s;
   }
 
   function dab(ctx: CanvasRenderingContext2D, x: number, y: number, pressure: number) {
-    const sz = Math.max(1, size * (brush === "pencil" ? 1 : 0.35 + 0.65 * pressure));
-    ctx.globalAlpha = Math.min(1, flow * (brush === "marker" ? 1 : 0.5 + 0.5 * pressure));
-    if (brush === "spray" && tool === "brush") {
-      ctx.fillStyle = color;
-      const n = Math.round(sz * 0.7);
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * sz / 2;
-        ctx.globalAlpha = flow * (0.3 + Math.random() * 0.5);
-        ctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.6, 1.6);
+    const sz = Math.max(1, size * (activeBrush.shape === "pixel" ? 1 : 0.35 + 0.65 * pressure));
+    const drawAt = (px: number, py: number, alpha = 1, scale = 1) => {
+      const targetSize = Math.max(1, sz * scale);
+      const s = tool === "eraser" ? stampEraser(targetSize) : stamp(Math.round(targetSize));
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, flow * (0.35 + 0.65 * pressure) * alpha));
+      ctx.drawImage(s, px - s.width / 2, py - s.height / 2);
+      ctx.restore();
+    };
+    if (activeBrush.shape === "spray" && tool === "brush") {
+      ctx.save(); ctx.fillStyle = color; ctx.globalAlpha = flow;
+      const count = Math.round(10 + sz * (0.6 + scatter));
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * sz * Math.max(0.15, scatter);
+        const dot = activeBrush.id === "splatter" ? 1 + Math.random() * 4 : 1;
+        ctx.globalAlpha = flow * (0.18 + Math.random() * 0.72);
+        ctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, dot, dot);
       }
+      ctx.restore();
     } else {
-      const s = tool === "eraser" ? stampEraser(sz) : stamp(Math.round(sz));
-      ctx.drawImage(s, x - s.width / 2, y - s.height / 2);
+      drawAt(x, y);
+      if (scatter > 0 && tool === "brush") {
+        const count = Math.round(scatter * 12);
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * sz * scatter;
+          drawAt(x + Math.cos(a) * d, y + Math.sin(a) * d, 0.35 + Math.random() * 0.45, 0.18 + Math.random() * 0.35);
+        }
+      }
     }
-    ctx.globalAlpha = 1;
+    if (tool === "brush" && symmetry !== "none") {
+      if (symmetry === "horizontal" || symmetry === "both") drawAt(doc.w - x, y, 0.72);
+      if (symmetry === "vertical" || symmetry === "both") drawAt(x, doc.h - y, 0.72);
+      if (symmetry === "both") drawAt(doc.w - x, doc.h - y, 0.72);
+    }
   }
   function stampEraser(sz: number) {
     const old = color;
@@ -149,37 +246,61 @@ export default function Painting() {
     if (!layer.visible) { notify("warning", "Layer is hidden", "Show the layer to paint on it."); return; }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     pushUndo(active);
-    const ctx = c.getContext("2d")!;
-    ctx.globalCompositeOperation = tool === "eraser" ? "destination-out" : "source-over";
-    dab(ctx, p.x, p.y, pressureOf(e));
-    drawing.current = { last: p, carry: 0 };
-    setTick((t) => t + 1);
+    drawing.current = { last: p, start: p, carry: 0, tool };
+    if (tool === "brush" || tool === "eraser") {
+      const ctx = c.getContext("2d")!;
+      ctx.globalCompositeOperation = tool === "eraser" ? "destination-out" : "source-over";
+      dab(ctx, p.x, p.y, pressureOf(e));
+      setTick((t) => t + 1);
+    }
   }
 
   function onMove(e: React.PointerEvent) {
     const d = drawing.current;
     const c = activeCanvas();
     if (!d || !c) return;
-    const ctx = c.getContext("2d")!;
     const p = pt(e);
-    const dist = Math.hypot(p.x - d.last.x, p.y - d.last.y);
-    const spacing = Math.max(1, size * (brush === "pencil" ? 0.15 : 0.12));
+    if (d.tool === "line" || d.tool === "rectangle" || d.tool === "ellipse") { d.last = p; return; }
+    const ctx = c.getContext("2d")!;
+    const smooth = Math.min(0.9, Math.max(0, smoothing / 100));
+    const target = { x: d.last.x + (p.x - d.last.x) * (1 - smooth), y: d.last.y + (p.y - d.last.y) * (1 - smooth) };
+    const dist = Math.hypot(target.x - d.last.x, target.y - d.last.y);
+    const step = Math.max(1, size * Math.max(0.03, spacing));
     let pos = d.carry;
     const pr = pressureOf(e);
     while (pos <= dist) {
       const t = dist === 0 ? 0 : pos / dist;
-      dab(ctx, d.last.x + (p.x - d.last.x) * t, d.last.y + (p.y - d.last.y) * t, pr);
-      pos += spacing;
+      dab(ctx, d.last.x + (target.x - d.last.x) * t, d.last.y + (target.y - d.last.y) * t, pr);
+      pos += step;
     }
     d.carry = pos - dist;
-    d.last = p;
+    d.last = target;
   }
 
   function onUp() {
-    if (!drawing.current) return;
-    drawing.current = null;
+    const d = drawing.current;
+    if (!d) return;
     const c = activeCanvas();
-    if (c) c.getContext("2d")!.globalCompositeOperation = "source-over";
+    const ctx = c?.getContext("2d");
+    if (ctx && (d.tool === "line" || d.tool === "rectangle" || d.tool === "ellipse")) {
+      const w = d.last.x - d.start.x, h = d.last.y - d.start.y;
+      ctx.save(); ctx.globalCompositeOperation = "source-over";
+      ctx.lineWidth = size; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.strokeStyle = color; ctx.fillStyle = color;
+      if (d.tool === "line") {
+        ctx.beginPath(); ctx.moveTo(d.start.x, d.start.y); ctx.lineTo(d.last.x, d.last.y); ctx.stroke();
+      } else if (d.tool === "rectangle") {
+        if (shapeFill) ctx.fillRect(d.start.x, d.start.y, w, h);
+        else ctx.strokeRect(d.start.x, d.start.y, w, h);
+      } else {
+        ctx.beginPath(); ctx.ellipse(d.start.x + w / 2, d.start.y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+        if (shapeFill) ctx.fill(); else ctx.stroke();
+      }
+      ctx.restore();
+    } else if (ctx) {
+      ctx.globalCompositeOperation = "source-over";
+    }
+    drawing.current = null;
     setTick((t) => t + 1);
   }
 
@@ -233,7 +354,7 @@ export default function Painting() {
       else if (e.key === "]") setSize((s) => Math.min(300, s + 4));
       else if (e.key === "b") setTool("brush");
       else if (e.key === "e") setTool("eraser");
-      else if (e.key === "i") setTool("picker");
+      else if (e.key === "i") setTool("picker");\n      else if (e.key === "l") setTool("line");\n      else if (e.key === "u") setTool("rectangle");\n      else if (e.key === "o") setTool("ellipse");
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
@@ -350,13 +471,28 @@ export default function Painting() {
               <Btn on={tool === "brush"} onClick={() => setTool("brush")} title="Brush (B)"><Brush size={15} /></Btn>
               <Btn on={tool === "eraser"} onClick={() => setTool("eraser")} title="Eraser (E)"><Eraser size={15} /></Btn>
               <Btn on={tool === "picker"} onClick={() => setTool("picker")} title="Eyedropper (I)"><Pipette size={15} /></Btn>
+              <Btn on={tool === "line"} onClick={() => setTool("line")} title="Line (L)"><Minus size={15} /></Btn>
+              <Btn on={tool === "rectangle"} onClick={() => setTool("rectangle")} title="Rectangle (U)"><Square size={15} /></Btn>
+              <Btn on={tool === "ellipse"} onClick={() => setTool("ellipse")} title="Ellipse (O)"><Circle size={15} /></Btn>
             </div>
+            {(tool === "rectangle" || tool === "ellipse") && <label className="lw-muted mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={shapeFill} onChange={(e) => setShapeFill(e.target.checked)} /> Filled shape</label>}
           </Section>
-          <Section title="Brush">
-            <div className="grid grid-cols-2 gap-1.5">{BRUSHES.map((b) => <Btn key={b.id} sm on={brush === b.id} onClick={() => selectBrush(b)}>{b.name}</Btn>)}</div>
+          <Section title={`Brush Library · ${BRUSHES.length} presets`}>
+            <div className="grid grid-cols-2 gap-1.5">
+              {BRUSHES.map((b) => <Btn key={b.id} sm on={brush === b.id} onClick={() => selectBrush(b)}>{b.name}</Btn>)}
+            </div>
             <Slider label="Size" min={1} max={300} value={size} onChange={setSize} unit="px" />
             <Slider label="Hardness" min={0} max={1} step={0.05} value={hardness} onChange={setHardness} />
             <Slider label="Opacity / flow" min={0.05} max={1} step={0.05} value={flow} onChange={setFlow} />
+            <Slider label="Spacing" min={0.03} max={1} step={0.01} value={spacing} onChange={setSpacing} />
+            <Slider label="Scatter" min={0} max={1} step={0.02} value={scatter} onChange={setScatter} />
+            <Slider label="Angle" min={-180} max={180} step={1} value={angle} onChange={setAngle} unit="°" />
+            <Slider label="Stroke stabilizer" min={0} max={90} step={5} value={smoothing} onChange={setSmoothing} unit="%" />
+            <label className="lw-label">Symmetry</label>
+            <select className="lw-input" value={symmetry} onChange={(e) => setSymmetry(e.target.value as typeof symmetry)}>
+              <option value="none">Off</option><option value="horizontal">Horizontal mirror</option>
+              <option value="vertical">Vertical mirror</option><option value="both">Four-way mirror</option>
+            </select>
           </Section>
           <Section title="Colour">
             <div className="flex items-center gap-2"><input type="color" value={color} onChange={(e) => setColor(e.target.value)} /><input className="lw-input" value={color} onChange={(e) => /^#[0-9a-f]{6}$/i.test(e.target.value) && setColor(e.target.value)} /></div>
@@ -419,7 +555,7 @@ export default function Painting() {
               </>
             )}
           </Section>
-          <div className="lw-muted p-4 text-[11px] leading-relaxed">Shortcuts: B brush · E eraser · I eyedropper · [ ] size · Ctrl+Z / Ctrl+Y undo / redo.</div>
+          <div className="lw-muted p-4 text-[11px] leading-relaxed">Shortcuts: B brush · E eraser · I picker · L line · U rectangle · O ellipse · [ ] size · Ctrl+Z / Ctrl+Y undo / redo.</div>
         </div>
       </div>
     </div>
